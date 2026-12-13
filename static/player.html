@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aviator Demo — Player</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+</head>
+<body class="min-h-screen bg-[#090a0f] text-white flex flex-col">
+  <div id="loginBox" class="fixed inset-0 z-40 bg-[#090a0f] flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-[#141722] border border-slate-800 rounded-2xl p-5 flex flex-col gap-3">
+      <h1 class="text-xl font-black text-center text-rose-500">Welcome to Aviator</h1>
+      <input id="uid" type="text" placeholder="User ID" value="demo" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm font-bold" />
+      <input id="pwd" type="password" placeholder="Password" value="1234" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm font-bold" />
+      <div id="err" class="hidden text-xs text-rose-400 text-center font-bold"></div>
+      <button id="loginBtn" class="py-2.5 rounded-xl bg-emerald-600 font-extrabold text-sm cursor-pointer">LOGIN</button>
+    </div>
+  </div>
+
+  <header class="bg-[#141722] border-b border-slate-800 px-4 py-3 flex justify-between items-center">
+    <span class="font-black text-rose-500 text-lg">AVIATOR <span class="text-xs text-amber-300" id="userLabel"></span></span>
+    <span class="font-extrabold text-emerald-400 text-sm"><span id="balVal">0</span> INR</span>
+  </header>
+
+  <main class="max-w-3xl w-full mx-auto p-4 flex flex-col gap-3">
+    <div id="hist" class="flex gap-1.5 overflow-x-auto bg-[#12141c] p-2 rounded-xl border border-slate-800"></div>
+    <div class="bg-[#0d0f16] border border-slate-800 rounded-2xl py-16 text-center">
+      <div id="phase" class="text-xs font-bold uppercase text-slate-400 mb-1">WAITING</div>
+      <div id="mult" class="text-6xl font-black tabular-nums">1.00x</div>
+      <div id="sub" class="text-xs text-slate-400 mt-2">10.0s</div>
+    </div>
+    <div class="bg-[#141722] border border-slate-800 rounded-2xl p-3 flex gap-2">
+      <input id="stake" type="number" value="100" class="w-28 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 font-bold" />
+      <button id="actBtn" class="flex-1 py-3 rounded-xl bg-emerald-600 font-extrabold cursor-pointer">BET 100</button>
+    </div>
+  </main>
+
+  <script>
+    let currentUser = null, activeBetId = null, lastStatus = 'waiting';
+    document.getElementById('loginBtn').onclick = async () => {
+      const r = await fetch('/api/login', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ id: uid.value, pass: pwd.value }) });
+      const d = await r.json();
+      if (!r.ok) { err.textContent = d.error; err.classList.remove('hidden'); return; }
+      currentUser = d.id; userLabel.textContent = currentUser; balVal.textContent = d.balance;
+      loginBox.classList.add('hidden');
+    };
+    actBtn.onclick = async () => {
+      if (!currentUser) return;
+      if (lastStatus === 'waiting' && !activeBetId) {
+        const r = await fetch('/api/bet', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ id: currentUser, amount: Number(stake.value) }) });
+        const d = await r.json();
+        if (r.ok) { activeBetId = d.bet_id; balVal.textContent = d.balance; }
+      } else if (lastStatus === 'running' && activeBetId) {
+        const r = await fetch('/api/cashout', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ bet_id: activeBetId }) });
+        const d = await r.json();
+        if (r.ok) { activeBetId = null; balVal.textContent = d.balance; }
+      }
+    };
+    setInterval(async () => {
+      if (!currentUser) return;
+      const r = await fetch('/api/state?id=' + encodeURIComponent(currentUser));
+      const d = await r.json();
+      if (d.user && d.user.locked) { loginBox.classList.remove('hidden'); err.textContent = 'Locked by Admin'; err.classList.remove('hidden'); return; }
+      if (d.user) balVal.textContent = d.user.balance;
+      lastStatus = d.status;
+      phase.textContent = d.status.toUpperCase();
+      mult.textContent = d.status === 'waiting' ? '1.00x' : d.multiplier.toFixed(2) + 'x';
+      sub.textContent = d.status === 'waiting' ? `Next round in ${d.countdown}s` : (d.status === 'crashed' ? 'FLEW AWAY!' : 'Flying...');
+      hist.innerHTML = d.history.map(v => `<span class="px-2 py-0.5 rounded bg-slate-800 text-xs font-bold">${v.toFixed(2)}x</span>`).join('');
+      if (d.status === 'waiting') { activeBetId = activeBetId; actBtn.textContent = activeBetId ? 'BET PLACED' : `BET ${stake.value}`; }
+      else if (d.status === 'running') { actBtn.textContent = activeBetId ? `CASHOUT (${(Number(stake.value)*d.multiplier).toFixed(0)})` : 'IN FLIGHT'; }
+      else { activeBetId = null; actBtn.textContent = 'ROUND ENDED'; }
+    }, 200);
+  </script>
+</body>
+</html>

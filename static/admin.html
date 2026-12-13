@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aviator Demo — Admin Control</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+</head>
+<body class="min-h-screen bg-[#090b10] text-white flex flex-col p-4 max-w-3xl mx-auto gap-4">
+  <header class="flex justify-between items-center border-b border-slate-800 pb-3">
+    <h1 class="font-black text-rose-500 text-lg">AVIATOR ADMIN CONTROL</h1>
+    <span id="phase" class="px-2.5 py-1 rounded-full bg-slate-800 text-xs font-bold">WAITING</span>
+  </header>
+
+  <section class="bg-[#121520] border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+    <div class="text-center py-4 bg-[#0a0c12] rounded-xl border border-slate-800">
+      <div id="mult" class="text-5xl font-black tabular-nums">1.00x</div>
+    </div>
+    <div class="flex gap-2 flex-wrap">
+      <input id="nextCrash" type="number" step="0.1" value="2.50" class="w-24 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 font-bold text-amber-300" />
+      <button id="setBtn" class="px-4 py-2 rounded-xl bg-emerald-600 font-bold text-xs cursor-pointer">SET NEXT CRASH</button>
+      <button id="crashBtn" class="px-4 py-2 rounded-xl bg-rose-600 font-bold text-xs cursor-pointer">CRASH NOW!</button>
+    </div>
+  </section>
+
+  <section class="bg-[#121520] border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+    <h2 class="text-sm font-extrabold text-sky-400">Client ID Manager</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+      <input id="cid" type="text" placeholder="User ID" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold" />
+      <input id="cpwd" type="text" placeholder="Password" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold" />
+      <input id="cbal" type="number" value="5000" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold" />
+      <button id="createBtn" class="py-2 rounded-xl bg-sky-600 font-extrabold text-xs cursor-pointer">+ CREATE ID</button>
+    </div>
+    <div id="clist" class="flex flex-col gap-2"></div>
+  </section>
+
+  <script>
+    async function loadClients() {
+      const r = await fetch('/api/admin/clients');
+      const d = await r.json();
+      clist.innerHTML = d.clients.map(c => `
+        <div class="flex justify-between items-center bg-[#0a0c12] p-2.5 rounded-xl border border-slate-800 text-xs">
+          <div><strong>${c.id}</strong> (Pass: ${c.pass}) &bull; <span class="text-emerald-400">${c.balance} INR</span> &bull; <span class="${c.locked?'text-rose-400':'text-emerald-400'}">${c.locked?'LOCKED':'ACTIVE'}</span></div>
+          <div class="flex gap-1.5">
+            <button onclick="act('${c.id}','add_balance')" class="px-2 py-1 rounded bg-emerald-600/30 text-emerald-300 font-bold cursor-pointer">+1000</button>
+            <button onclick="act('${c.id}','toggle_lock')" class="px-2 py-1 rounded bg-rose-600/30 text-rose-300 font-bold cursor-pointer">${c.locked?'Unlock':'Lock'}</button>
+          </div>
+        </div>`).join('');
+    }
+    window.act = async (id, action) => {
+      await fetch('/api/admin/clients', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id, action, amount: 1000 }) });
+      loadClients();
+    };
+    createBtn.onclick = async () => {
+      await fetch('/api/admin/clients', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'create', id: cid.value, pass: cpwd.value, balance: Number(cbal.value) }) });
+      cid.value = ''; cpwd.value = ''; loadClients();
+    };
+    setBtn.onclick = () => fetch('/api/admin/control', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ next_crash: Number(nextCrash.value) }) });
+    crashBtn.onclick = () => fetch('/api/admin/control', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ crash_now: true }) });
+    setInterval(async () => {
+      const r = await fetch('/api/state'); const d = await r.json();
+      phase.textContent = d.status.toUpperCase();
+      mult.textContent = d.status === 'waiting' ? `WAIT ${d.countdown}s` : d.multiplier.toFixed(2) + 'x';
+    }, 200);
+    loadClients();
+  </script>
+</body>
+</html>
